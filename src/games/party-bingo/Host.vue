@@ -3,13 +3,13 @@
  * Party Bingo host, the big-screen caller. A custom-flow Host that parks the engine
  * on the single `partybingo` round and drives the whole game over the relay's
  * custom channels:
- *   - `/x/setup`  (host -> all, retained): size + pool + win patterns + auto-draw +
- *                  media manifest, so every phone deals the SAME per-player card it
- *                  would (cards are seeded by room+pid, never sent, so a reconnecting
- *                  phone re-derives its identical card).
+ *   - `/x/setup`  (host -> all, retained): pool + win patterns + auto-draw +
+ *                  media manifest, so every phone deals the SAME per-player ticket it
+ *                  would (tickets are seeded by room+pid, never sent, so a reconnecting
+ *                  phone re-derives its identical ticket).
  *   - `/x/draws`  (host -> all): `{phase:'rolling', seq}` ephemeral (drives the
  *                  tumbler) then `{phase:'called', draws, last, seq}` retained (the
- *                  growing drawn list; ~300 B at 75 numbers).
+ *                  growing drawn list; ~360 B at 90 numbers).
  *   - `/x/daub/<pid>` (phone -> host, retained key): a manual daub with client-clock
  *                  deltas; the host re-derives the phone's card from the seed and
  *                  verifies the number is genuinely on it AND drawn.
@@ -35,18 +35,21 @@ import {
   type DaubEvent,
   type MediaSlot,
   NUMBER_POOL,
-  NUMBER_SIZE,
   WIN_PATTERNS,
+  WIN_PATTERN_LABELS,
   type WinPattern,
   type Winner,
   bingoLeaderboard,
   callOrder,
-  columnOf,
+  columnNumber,
   fastestDaub,
+  mediaFor,
   plausibleDaubMs,
   verifyDaub,
   verifyPatternClaim,
 } from "./logic";
+import { nicknameFor } from "./nicknames";
+import { nicknameSfxFor } from "./sfx-map";
 
 defineProps<{ plugin: GamePlugin }>();
 const room = injectDootRoom();
@@ -65,7 +68,6 @@ const joinUrl = computed(() => {
 const seed = computed(() => room.code.value);
 
 // ── Lobby controls ───────────────────────────────────────────────────────────
-const size = ref(NUMBER_SIZE);
 const playerCap = inject<Ref<number | null>>("dootPlayerCap", ref(null));
 function toggleCap(on: boolean) {
   playerCap.value = on ? 30 : null;
@@ -80,6 +82,41 @@ const winPatterns = ref<WinPattern[]>([...DEFAULT_WIN_PATTERNS]);
 const autoDraw = ref(false);
 const drawInterval = ref(5000);
 const soundOn = ref(true);
+
+// Per-number media manifest, host-editable: "number=URL" lines parsed into
+// MediaSlot[] at start. Empty = everything synthesized (the v1 default).
+const mediaText = ref("");
+const mediaError = ref("");
+/** The manifest this game actually runs with (pasted lines win over block content). */
+const setupMedia = ref<MediaSlot[]>([]);
+/** Real-media video clip for the number now showing (host stage), if any. */
+const stageVideo = ref<string | null>(null);
+function parseMedia(text: string): MediaSlot[] {
+  const slots: MediaSlot[] = [];
+  const bad: string[] = [];
+  for (const raw of text.split("\n")) {
+    const line = raw.trim();
+    if (!line || line.startsWith("#")) continue;
+    const eq = line.indexOf("=");
+    if (eq < 1) {
+      bad.push(line);
+      continue;
+    }
+    const number = line.slice(0, eq).trim();
+    const url = line.slice(eq + 1).trim();
+    if (!/^\d+$/.test(number) || Number(number) < 1 || Number(number) > 90) {
+      bad.push(line);
+      continue;
+    }
+    if (!/^https?:\/\//i.test(url)) {
+      bad.push(line);
+      continue;
+    }
+    slots.push({ number, sfx: url });
+  }
+  mediaError.value = bad.length ? `Skipped ${bad.length} bad line(s): ${bad.slice(0, 3).join(", ")}` : "";
+  return slots;
+}
 function togglePattern(p: WinPattern) {
   const set = new Set(winPatterns.value);
   if (set.has(p)) {
@@ -90,7 +127,7 @@ function togglePattern(p: WinPattern) {
 }
 
 // ── Live state ───────────────────────────────────────────────────────────────
-const pool = ref<string[]>([]); // the 75 numbers (frozen at start)
+const pool = ref<string[]>([]); // the 90 numbers (frozen at start)
 const order = ref<string[]>([]); // the seeded draw order
 const calledCount = ref(0);
 const winners = ref<Winner[]>([]);
@@ -116,19 +153,23 @@ const ROLL_MS = 1800;
 const called = computed(() => order.value.slice(0, calledCount.value));
 const drawnSet = computed(() => new Set(draws.value));
 const lastDraw = computed(() => (draws.value.length ? draws.value[draws.value.length - 1] : null));
-const lastDrawCol = computed(() => (lastDraw.value ? columnOf(lastDraw.value) : null));
+const lastDrawCol = computed(() => (lastDraw.value ? columnNumber(lastDraw.value) : null));
+/** The traditional British bingo call for the number now showing ('' if none). */
+const lastNickname = computed(() => (lastDraw.value ? nicknameFor(lastDraw.value) : ""));
 const allCalled = computed(() => calledCount.value >= order.value.length && order.value.length > 0);
 const rosterName = (pid: string) => room.players.value.find((p) => p.id === pid)?.name ?? "Someone";
 const wonPids = computed(() => new Set(winners.value.map((p) => p.pid)));
 const fastestTonight = computed(() => fastestDaub(daubEvents.value));
 
 function publishSetup() {
+  const pasted = parseMedia(mediaText.value);
+  setupMedia.value = pasted.length ? pasted : ((content.value?.media ?? []) as MediaSlot[]);
   room.publishExtra("setup", {
-    size: size.value,
     pool: pool.value,
     autoDraw: autoDraw.value,
     winPatterns: winPatterns.value,
-    media: (content.value?.media ?? []) as MediaSlot[],
+    // Host-pasted manifest wins; the block content's manifest is the fallback.
+    media: setupMedia.value,
   } as unknown as RelayValue);
 }
 function publishDraws(phase: "rolling" | "called") {
@@ -162,7 +203,7 @@ function publishResult(over: boolean) {
 
 function startGame() {
   // The Start tap is the host gesture: unlock the show audio here.
-  void audio.start({ ambient: soundOn.value });
+  void audio.start();
   audio.setMuted(!soundOn.value);
   restored = true; // a fresh game in this mount: nothing to pick back up
   heldClaims.clear(); // claims seen so far were left by an earlier game
@@ -171,7 +212,6 @@ function startGame() {
   daubEvents.value = [];
   fastBest.value = new Map();
   winners.value = [];
-  size.value = NUMBER_SIZE;
   pool.value = [...NUMBER_POOL];
   order.value = callOrder(seed.value, pool.value);
   draws.value = [];
@@ -207,6 +247,22 @@ function revealNext() {
   audio.sfx.reveal();
   const col = lastDrawCol.value;
   if (col) audio.sfx.columnTone(col);
+  // The number's British bingo call: iconic cue when it has one, a real clip
+  // from the media manifest when the host attached one (overrides synthesis).
+  const n = lastDraw.value;
+  if (n) {
+    const slot = mediaFor(setupMedia.value, n);
+    if (slot?.sfx) void audio.sfx.playUrl(slot.sfx);
+    else {
+      const cue = nicknameSfxFor(n);
+      if (cue) audio.sfx.nicknameCue(cue);
+    }
+    // Real media extras: a video clip plays on the stage, a music bed loops
+    // under the number until the next draw (or stopMusic on teardown).
+    stageVideo.value = slot?.videoUrl ?? null;
+    if (slot?.musicUrl) void audio.sfx.playUrl(slot.musicUrl);
+    else audio.sfx.stopMusic();
+  }
   scheduleAuto();
 }
 
@@ -241,11 +297,38 @@ function toggleAuto() {
 // Start), not just at game start.
 watch(soundOn, (on) => {
   audio.setMuted(!on);
-  audio.setAmbient(on);
+});
+
+// ── Cross-round champion (persists across "Play again" within this tab) ─────
+/** Bingos + fastest-daub wins per player across rounds played in this tab, so a
+ *  party can crown an overall champion without any server-side state. */
+const champions = ref<Map<string, { name: string; bingos: number; fastest: number }>>(new Map());
+function recordChampions() {
+  const m = new Map(champions.value);
+  for (const w of winners.value) {
+    const cur = m.get(w.pid) ?? { name: w.name, bingos: 0, fastest: 0 };
+    m.set(w.pid, { ...cur, name: w.name, bingos: cur.bingos + 1 });
+  }
+  const ft = fastestTonight.value;
+  if (ft) {
+    const cur = m.get(ft.pid) ?? { name: ft.name, bingos: 0, fastest: 0 };
+    m.set(ft.pid, { ...cur, name: ft.name, fastest: cur.fastest + 1 });
+  }
+  champions.value = m;
+}
+const championRow = computed(() => {
+  let best: { name: string; bingos: number; fastest: number } | null = null;
+  for (const c of champions.value.values()) {
+    if (!best || c.bingos > best.bingos || (c.bingos === best.bingos && c.fastest > best.fastest)) {
+      best = c;
+    }
+  }
+  return best;
 });
 
 function endGame() {
   clearAuto();
+  recordChampions();
   const roster = room.players.value.map((p) => ({ id: p.id, name: p.name }));
   const board = bingoLeaderboard(winners.value, roster);
   const first = winners.value[0];
@@ -259,6 +342,11 @@ function endGame() {
     stats.push({
       label: "Fastest daub",
       value: `${ft.name} · ${(ft.deltaMs / 1000).toFixed(2)}s`,
+    });
+  if (championRow.value)
+    stats.push({
+      label: "Party champion",
+      value: `${championRow.value.name} · ${championRow.value.bingos} bingo${championRow.value.bingos === 1 ? "" : "s"}`,
     });
   const summary: StandardResults = {
     headline: first ? `${first.name} got the first bingo` : "No bingo this time",
@@ -282,7 +370,7 @@ function onDaub(key: string, v: unknown) {
   if (!number) return;
   // Host is the sole authority: the number must be on this phone's re-derived
   // card AND genuinely drawn. Unverified daubs are ignored for stats.
-  if (!verifyDaub(seed.value, pid, pool.value, size.value, number, drawnSet.value)) return;
+  if (!verifyDaub(seed.value, pid, pool.value, number, drawnSet.value)) return;
   const set = daubs.value.get(pid) ?? new Set<string>();
   if (set.has(number)) return; // already counted: a repeat publish can't double-count
   const next = new Set([...set, number]);
@@ -332,7 +420,6 @@ function onClaim(key: string) {
     seed.value,
     pid,
     pool.value,
-    size.value,
     coveredSet,
     winPatterns.value,
   );
@@ -361,7 +448,6 @@ const heldClaims = new Set<string>();
 const heldDaubs = new Map<string, unknown>();
 const retained: {
   setup?: {
-    size?: number;
     pool?: string[];
     winPatterns?: WinPattern[];
   };
@@ -374,7 +460,6 @@ function tryRestore() {
   if (!Array.isArray(setupPool) || !setupPool.length) return;
   if (!retained.draws) return;
   restored = true;
-  if (retained.setup?.size) size.value = retained.setup.size;
   if (Array.isArray(retained.setup?.winPatterns) && retained.setup.winPatterns.length)
     winPatterns.value = retained.setup.winPatterns;
   pool.value = [...setupPool];
@@ -459,7 +544,7 @@ onBeforeUnmount(() => {
       <div class="pick">
         <span class="kicker">Win patterns</span>
         <div class="seg" role="group" aria-label="Win patterns">
-          <button v-for="p in WIN_PATTERNS" :key="p" type="button" class="seg-btn" :class="{ on: winPatterns.includes(p) }" :aria-pressed="winPatterns.includes(p)" @click="togglePattern(p)">{{ p === 'line' ? 'Line' : p === 'corners' ? 'Corners' : 'Full house' }}</button>
+          <button v-for="p in WIN_PATTERNS" :key="p" type="button" class="seg-btn" :class="{ on: winPatterns.includes(p) }" :aria-pressed="winPatterns.includes(p)" @click="togglePattern(p)">{{ WIN_PATTERN_LABELS[p] }}</button>
         </div>
       </div>
       <div class="pick">
@@ -474,8 +559,21 @@ onBeforeUnmount(() => {
       <div class="pick">
         <label class="cap-row">
           <input type="checkbox" v-model="soundOn" />
-          <span class="kicker">Show sound (synthesized)</span>
+          <span class="kicker">Sound effects (synthesized)</span>
         </label>
+      </div>
+
+      <div class="pick">
+        <span class="kicker">Per-number media (optional)</span>
+        <p class="note">Paste a clip URL per number to override the synthesized call sound. Format: <code>number=URL</code>, one per line (e.g. <code>22=https://.../quack.mp3</code>). Leave empty and every number uses the built-in British bingo call + synthesized sound.</p>
+        <textarea
+          v-model="mediaText"
+          class="media-input"
+          rows="3"
+          aria-label="Per-number media URLs, one number=URL per line"
+          placeholder="22=https://example.com/quack.mp3&#10;53=https://example.com/herbie.mp3"
+        />
+        <p v-if="mediaError" class="note err" role="alert">{{ mediaError }}</p>
       </div>
 
       <div class="pick">
@@ -489,7 +587,7 @@ onBeforeUnmount(() => {
       <div class="lobby-actions">
         <DButton variant="primary" size="lg" :disabled="!content || room.players.value.length < 1" @click="startGame">Start bingo</DButton>
       </div>
-      <p class="note">Standard 75-ball number bingo on 5x5 cards. Numbers roll in with a drumroll; players tap their own cells to daub, and the room highlights the fastest daub of each number.</p>
+      <p class="note">Classic 90-ball UK bingo on 3x9 tickets. Numbers roll in with a drumroll; players tap their own cells to daub, and the room highlights the fastest daub of each number.</p>
     </section>
   </div>
 
@@ -515,17 +613,29 @@ onBeforeUnmount(() => {
     <div v-if="fastBanner" class="fast-banner" role="status">⚡ Fastest daub: {{ fastBanner.name }} — {{ (fastBanner.deltaMs / 1000).toFixed(2) }}s</div>
 
     <div v-if="lastWinnerName && winners.length" class="winner-banner" role="status">
-      <Icon name="crown" :size="20" /> {{ lastWinnerName }} got {{ lastWinType === 'fullhouse' ? 'a FULL HOUSE' : lastWinType === 'corners' ? 'the corners' : 'bingo' }}!
+      <Icon name="crown" :size="20" /> {{ lastWinnerName }} got {{ lastWinType === 'fullhouse' ? 'a FULL HOUSE' : lastWinType === 'twoline' ? 'TWO LINES' : 'bingo' }}!
     </div>
 
-    <div class="call-card" :class="{ pop: !!lastDraw && !rolling }" :data-col="lastDrawCol ?? ''">
+    <div class="call-card" :class="{ pop: !!lastDraw && !rolling }">
       <div class="kicker"><Icon name="bell" :size="18" /> Now calling</div>
       <NumberTumbler v-if="rolling" :spinning="rolling" />
       <template v-else-if="lastDraw">
         <div class="big-number">
-          <span class="bn-letter">{{ lastDrawCol }}</span>
+          <span class="bn-letter">col {{ lastDrawCol }}</span>
           <span class="bn-digit">{{ lastDraw }}</span>
         </div>
+        <div v-if="lastNickname" class="nickname-call" role="status" aria-live="polite">
+          &ldquo;{{ lastNickname }}&rdquo;
+        </div>
+        <video
+          v-if="stageVideo"
+          class="stage-video"
+          :src="stageVideo"
+          autoplay
+          muted
+          playsinline
+          aria-label="Clip for the called number"
+        />
       </template>
       <h1 v-else class="big-call dim">Tap "Roll the first number" to begin</h1>
     </div>
@@ -537,8 +647,8 @@ onBeforeUnmount(() => {
         v-for="(c, i) in draws"
         :key="c + i"
         class="called-chip"
-        :class="{ latest: i === draws.length - 1, [`col-${columnOf(c) ?? ''}`]: true }"
-      >{{ `${columnOf(c) ?? ''}${c}` }}</span>
+        :class="{ latest: i === draws.length - 1 }"
+      >{{ c }}</span>
     </div>
 
     <ol v-if="winners.length" class="winners">
@@ -569,6 +679,8 @@ onBeforeUnmount(() => {
 .cap-row { display: inline-flex; align-items: center; gap: 12px; cursor: pointer; }
 .cap-row input[type='checkbox'] { width: 26px; height: 26px; flex: none; accent-color: var(--primary); cursor: pointer; }
 .cap-input { display: block; margin-top: 8px; width: 110px; padding: 9px 12px; border-radius: 10px; border: var(--bd) solid var(--line-soft); background: var(--surface); color: var(--ink); font: inherit; font-weight: 700; }
+.media-input { display: block; margin-top: 6px; width: 100%; padding: 9px 12px; border-radius: 10px; border: var(--bd) solid var(--line-soft); background: var(--surface); color: var(--ink); font: inherit; font-size: 13px; resize: vertical; }
+.note.err { color: var(--c1, #d64545); font-weight: 700; }
 .lobby-actions { margin-top: 18px; }
 .note { margin-top: 12px; font-size: 13px; color: var(--ink-soft); line-height: 1.5; }
 
@@ -588,22 +700,15 @@ onBeforeUnmount(() => {
 .big-call { font-weight: 900; font-size: clamp(34px, 8vw, 84px); line-height: 1.02; max-width: 18ch; }
 .big-call.dim { color: var(--ink-soft); font-size: clamp(20px, 4vw, 34px); font-weight: 800; }
 .big-number { display: flex; align-items: baseline; gap: 14px; }
-.bn-letter { font-weight: 900; font-size: clamp(30px, 6vw, 64px); color: var(--ink-soft); }
+.nickname-call { font-weight: 900; font-size: clamp(20px, 4.4vw, 44px); line-height: 1.1; color: var(--primary); animation: nickname-in 0.35s ease-out; max-width: 22ch; }
+@keyframes nickname-in { from { opacity: 0; transform: translateY(8px) scale(0.94); } to { opacity: 1; transform: none; } }
+.stage-video { margin-top: 10px; max-width: min(420px, 80%); max-height: 30vh; border-radius: 12px; border: var(--bd) solid var(--line-soft); background: #000; }
+.bn-letter { font-weight: 800; font-size: clamp(20px, 3.5vw, 36px); color: var(--ink-soft); }
 .bn-digit { font-weight: 900; font-size: clamp(48px, 10vw, 110px); line-height: 1; font-variant-numeric: tabular-nums; }
-.call-card[data-col='B'] .bn-letter { color: #d64545; }
-.call-card[data-col='I'] .bn-letter { color: #e08a2e; }
-.call-card[data-col='N'] .bn-letter { color: #3f9e5a; }
-.call-card[data-col='G'] .bn-letter { color: #3d7fd6; }
-.call-card[data-col='O'] .bn-letter { color: #8e5ad6; }
 .call-card.pop .big-number { animation: reveal-pop 0.4s ease-out; }
 .called-grid { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; max-width: 920px; }
 .called-chip { padding: 6px 12px; border-radius: 999px; font-weight: 700; font-size: 14px; background: var(--surface); border: var(--bd) solid var(--line-soft); color: var(--ink-soft); }
 .called-chip.latest { background: var(--primary); color: var(--primary-ink); border-color: var(--line); }
-.called-chip.col-B { border-color: #d64545; }
-.called-chip.col-I { border-color: #e08a2e; }
-.called-chip.col-N { border-color: #3f9e5a; }
-.called-chip.col-G { border-color: #3d7fd6; }
-.called-chip.col-O { border-color: #8e5ad6; }
 .winners { list-style: none; margin: 0; padding: 10px 0 0; display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; font-weight: 700; }
 .winners b { color: var(--primary); }
 .ctrls { margin-top: auto; display: flex; gap: 12px; align-items: center; }

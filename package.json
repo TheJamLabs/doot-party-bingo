@@ -2,7 +2,7 @@
   "name": "doot-party-bingo",
   "version": "0.1.0",
   "private": true,
-  "description": "Party Bingo — a standalone Doot game plugin: 75-ball number bingo with a two-step draw, manual daub, and fastest-daub stats.",
+  "description": "Party Bingo — a standalone Doot game plugin: classic 90-ball UK bingo with a two-step draw, manual daub, and fastest-daub stats.",
   "license": "MIT",
   "type": "module",
   "sideEffects": false,

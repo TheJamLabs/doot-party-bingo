@@ -1,10 +1,10 @@
 # Party Bingo
 
-**75-ball US-style number bingo for the office party** — a standalone [Doot](https://github.com/virgilvox/doot-games) game plugin.
+**Classic 90-ball UK bingo for the office party** — a standalone [Doot](https://github.com/virgilvox/doot-games) game plugin.
 
-Every player joins by QR code and gets a **unique 5×5 card** dealt deterministically from the 75-ball pool (B·1-15 / I·16-30 / N·31-45 / G·46-60 / O·61-75, free center), seeded by the room code + their player id — so cards are reconnect-safe and never travel the relay. The host calls numbers from the big screen with a **two-step draw** (rolling tumbler + synthesized drumroll, then a column-color reveal pop + stinger). Players **manually daub** their own cells on their phones (pulsing daubable cells, haptics, stamp animation, tap SFX). The host verifies every daub and every claim by re-deriving the card from the seed, so a tampered phone can't fake a win or a fastest-daub record.
+Every player joins by QR code and gets a **unique 3×9 ticket** (5 numbers + 4 blanks per row, the classic UK layout) dealt deterministically from the 1-90 pool, seeded by the room code + their player id — so tickets are reconnect-safe and never travel the relay. The host calls numbers from the big screen with a **two-step draw** (rolling tumbler + synthesized drumroll, then a number reveal pop + stinger). Players **manually daub** their own numbers on their phones (pulsing daubable cells, haptics, stamp animation, tap SFX). The host verifies every daub and every claim by re-deriving the ticket from the seed, so a tampered phone can't fake a win or a fastest-daub record.
 
-- **Win patterns** (host lobby, default Line + Full House): any row/column/diagonal, the four corners, or a full house.
+- **Win patterns** (host lobby, default 1 Line + Full House): one complete row, two complete rows, or a full house (all 15 numbers).
 - **Auto-draw**: optional timer-driven draws (2.5s / 5s / 10s intervals), pausable mid-game.
 - **Fastest daub**: per-number client-clock reaction deltas, host-verified and tamper-clamped (<50ms rejected), flashed live on stage and phones, summarized at game end.
 - **Sound**: 9 synthesized Web Audio cues (drumroll, reveal, daub tap, nope, fastest-daub sting, fanfare, full-house fanfare, per-column tones, ambient bed) — zero assets, gesture-lazy, SSR-guarded. A per-number `MediaSlot` manifest (`{number, sfx?, videoUrl?, musicUrl?}`) is published in `/x/setup` and ready for real media later (v1 ships `media: []`).
@@ -32,10 +32,10 @@ This is a **custom-flow game** per the authoring contract (`docs/authoring-a-gam
 
 | Channel | Direction | Retention | Payload |
 | --- | --- | --- | --- |
-| `/x/setup` | host → all | retained | `{size, pool, autoDraw, winPatterns, media}` |
-| `/x/draws` | host → all | `rolling` ephemeral, `called` retained | `{phase:'rolling', seq}` / `{phase:'called', draws, last, seq}` (~300 B at 75 numbers) |
+| `/x/setup` | host → all | retained | `{pool, autoDraw, winPatterns, media}` |
+| `/x/draws` | host → all | `rolling` ephemeral, `called` retained | `{phase:'rolling', seq}` / `{phase:'called', draws, last, seq}` (~360 B at 90 numbers) |
 | `/x/daub/<pid>` | phone → host | retained key | `{number, drawAt, daubAt, deltaMs}` (single-clock client deltas) |
-| `/x/claim/<pid>` | phone → host | — | `{type: 'line'\|'corners'\|'fullhouse'}` |
+| `/x/claim/<pid>` | phone → host | — | `{type: 'line'\|'twoline'\|'fullhouse'}` |
 | `/x/fast` | host → all | retained, throttled ≤1/s | `{number, pid, name, deltaMs, prevDeltaMs}` |
 | `/x/result` | host → all | retained | `{winners, fastest, daubCount, over}` |
 
@@ -55,7 +55,7 @@ All payloads are tiny JSON, well under the 64 KB relay frame cap; media rides as
 4. Add the matching catalog entry in `packages/games/src/catalog.ts`:
    ```ts
    { id: 'party-bingo', name: 'Party Bingo', version: '0.1.0', flagship: false,
-     description: '75-ball number bingo. Numbers roll in with a drumroll; tap your cells when the host calls them.' },
+     description: 'Classic 90-ball UK bingo. Numbers roll in with a drumroll; tap your numbers when the host calls them.' },
    ```
    (A catalog test keeps registry and catalog in sync.)
 5. The plugin needs `@doot-games/sdk`, `@doot-games/engine` and `@doot-games/ui` — already workspace deps of `packages/games`, so no new package.json entries are required when dropped in.
