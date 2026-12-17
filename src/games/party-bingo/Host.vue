@@ -31,7 +31,7 @@ import BingoBall from "./BingoBall.vue";
 import GameResults from "./GameResults.vue";
 import NumberTumbler from "./NumberTumbler.vue";
 import { createPartyBingoAudio } from "./audio";
-import { CLUE_EMOJI, DEFAULT_CLUES } from "./clues";
+import { DEFAULT_CLUES } from "./clues";
 import {
   DEFAULT_WIN_PATTERNS,
   type DaubEvent,
@@ -45,7 +45,6 @@ import {
   callOrder,
   columnNumber,
   fastestDaub,
-  mediaFor,
   plausibleDaubMs,
   verifyDaub,
   verifyPatternClaim,
@@ -92,21 +91,6 @@ const mediaText = ref("");
 const mediaError = ref("");
 /** The manifest this game actually runs with (pasted lines win over block content). */
 const setupMedia = ref<MediaSlot[]>([]);
-/** The clue picture for the number now showing (host stage), if it's a clue number. */
-const stageClue = ref<string | null>(null);
-/** Optional fallback picture (e.g. the generated PNG) tried if the primary fails. */
-const stageClueFallback = ref<string | null>(null);
-/** Set when the clue picture fails to load; we then show the emoji fallback. */
-const stageClueFailed = ref(false);
-/** Image @error: try the fallback picture once, else give up and show the emoji. */
-function onStageClueError() {
-  if (stageClueFallback.value && stageClue.value !== stageClueFallback.value) {
-    stageClue.value = stageClueFallback.value;
-    stageClueFallback.value = null;
-    return;
-  }
-  stageClueFailed.value = true;
-}
 function parseMedia(text: string): MediaSlot[] {
   const slots: MediaSlot[] = [];
   const bad: string[] = [];
@@ -170,8 +154,6 @@ const called = computed(() => order.value.slice(0, calledCount.value));
 const drawnSet = computed(() => new Set(draws.value));
 const lastDraw = computed(() => (draws.value.length ? draws.value[draws.value.length - 1] : null));
 const lastDrawCol = computed(() => (lastDraw.value ? columnNumber(lastDraw.value) : null));
-/** Emoji fallback for the current clue number (Twemoji-style glyph). */
-const stageClueEmoji = computed(() => (lastDraw.value ? CLUE_EMOJI[lastDraw.value] ?? "" : ""));
 /** The traditional British bingo call for the number now showing ('' if none). */
 const lastNickname = computed(() => (lastDraw.value ? nicknameFor(lastDraw.value) : ""));
 const allCalled = computed(() => calledCount.value >= order.value.length && order.value.length > 0);
@@ -271,16 +253,11 @@ function revealNext() {
   audio.sfx.reveal();
   const col = lastDrawCol.value;
   if (col) audio.sfx.columnTone(col);
-  // The number's British bingo call: the iconic synthesized cue for it. Clue
-  // numbers add a picture on the stage (stageClue); straight numbers show none.
+  // The number's British bingo call: the iconic synthesized cue for it.
   const n = lastDraw.value;
   if (n) {
     const cue = nicknameSfxFor(n);
     if (cue) audio.sfx.nicknameCue(cue);
-    const slot = mediaFor(setupMedia.value, n);
-    stageClue.value = slot?.image ?? null;
-    stageClueFallback.value = slot?.fallback ?? null;
-    stageClueFailed.value = false;
   }
   scheduleAuto();
 }
@@ -584,7 +561,7 @@ onBeforeUnmount(() => {
 
       <div class="pick">
         <span class="kicker">Clue pictures (optional)</span>
-        <p class="note">Roughly 1 in 3-4 numbers are "clue numbers" that show a generated picture on the reveal; the rest are straight numbers. Paste a picture URL per clue number. Format: <code>number=imageURL</code>, one per line (e.g. <code>22=https://.../ducks.png</code>). Leave empty and every number is straight (ball + British bingo call only).</p>
+        <p class="note">Roughly 1 in 3-4 numbers are "clue numbers" that show a generated picture on the reveal; the rest are straight numbers. Pictures are currently hidden (clean-look decision); paste a picture URL per clue number to re-enable them for those numbers. Format: <code>number=imageURL</code>, one per line (e.g. <code>22=https://.../ducks.png</code>). Leave empty and every number is straight (ball + British bingo call only).</p>
         <textarea
           v-model="mediaText"
           class="media-input"
@@ -645,16 +622,6 @@ onBeforeUnmount(() => {
         </div>
         <div v-if="lastNickname" class="nickname-call" role="status" aria-live="polite">
           &ldquo;{{ lastNickname }}&rdquo;
-        </div>
-        <img
-          v-if="stageClue && !stageClueFailed"
-          class="stage-clue"
-          :src="stageClue"
-          :alt="`Clue for ${lastDraw}`"
-          @error="onStageClueError"
-        />
-        <div v-else-if="stageClue && stageClueFailed && stageClueEmoji" class="stage-clue stage-clue-emoji" role="img" :aria-label="`Clue for ${lastDraw}`">
-          {{ stageClueEmoji }}
         </div>
       </template>
       <h1 v-else class="big-call dim">Tap "Roll the first number" to begin</h1>
@@ -725,8 +692,6 @@ onBeforeUnmount(() => {
 .stage-ball { animation: reveal-pop 0.4s ease-out; }
 .nickname-call { font-weight: 900; font-size: clamp(22px, 3.8vw, 64px); line-height: 1.1; color: var(--primary); animation: nickname-in 0.35s ease-out; max-width: 22ch; }
 @keyframes nickname-in { from { opacity: 0; transform: translateY(8px) scale(0.94); } to { opacity: 1; transform: none; } }
-.stage-clue { margin-top: clamp(10px, 1.2vh, 18px); width: clamp(150px, 22vw, 380px); height: clamp(150px, 22vw, 380px); object-fit: cover; border-radius: clamp(16px, 1.6vw, 28px); border: var(--bd) solid var(--line-soft); box-shadow: 0 8px 28px rgb(0 0 0 / 0.22); animation: nickname-in 0.35s ease-out; }
-.stage-clue-emoji { display: flex; align-items: center; justify-content: center; font-size: clamp(72px, 12vw, 220px); line-height: 1; background: var(--surface); }
 .bn-letter { font-weight: 800; font-size: clamp(20px, 2.8vw, 44px); color: var(--ink-soft); }
 .call-card.pop .big-number { animation: reveal-pop 0.4s ease-out; }
 .called-grid { display: flex; flex-wrap: wrap; gap: clamp(8px, 0.8vw, 14px); justify-content: center; align-items: center; max-width: 1200px; }
