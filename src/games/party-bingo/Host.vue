@@ -709,29 +709,29 @@ onBeforeUnmount(() => {
 .results-wrap { flex: 1; display: flex; flex-direction: column; }
 .results-next { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; margin-top: 24px; }
 
-.stage { flex: 1; position: relative; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 18px; padding: 28px 20px; border-radius: var(--radius-lg); background: radial-gradient(120% 90% at 50% -10%, color-mix(in srgb, var(--primary) 14%, var(--surface)), var(--surface)); min-height: 70vh; overflow: hidden; }
+.stage { flex: 1; position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: clamp(20px, 2.6vh, 36px); padding: clamp(28px, 4vh, 56px) clamp(20px, 3vw, 48px); border-radius: var(--radius-lg); background: radial-gradient(120% 90% at 50% -10%, color-mix(in srgb, var(--primary) 14%, var(--surface)), var(--surface)); min-height: 70vh; overflow: hidden; }
 .stage-confetti { position: absolute; inset: 0; pointer-events: none; }
 .hud { width: 100%; display: flex; gap: 10px; flex-wrap: wrap; justify-content: space-between; }
-.tag { font-weight: 800; font-size: 13px; letter-spacing: 1px; padding: 7px 12px; border: var(--bd) solid var(--line-soft); background: var(--surface); border-radius: 6px; color: var(--ink-soft); }
+.tag { font-weight: 800; font-size: clamp(13px, 1.1vw, 18px); letter-spacing: 1px; padding: 7px 12px; border: var(--bd) solid var(--line-soft); background: var(--surface); border-radius: 6px; color: var(--ink-soft); }
 .tag.pack { color: var(--primary); }
 .tag.fast { color: var(--c4, #b8860b); }
-.fast-banner { font-weight: 900; font-size: clamp(16px, 2.6vw, 24px); color: var(--c4, #b8860b); background: color-mix(in srgb, var(--c4, #daa520) 16%, var(--surface)); border: var(--bd) solid var(--c4, #daa520); border-radius: 999px; padding: 8px 20px; animation: banner-in 0.3s ease-out; }
-.winner-banner { display: inline-flex; align-items: center; gap: 8px; font-weight: 900; font-size: clamp(18px, 3vw, 26px); color: var(--primary); background: color-mix(in srgb, var(--primary) 14%, var(--surface)); border: var(--bd) solid var(--primary); border-radius: 999px; padding: 8px 20px; }
-.call-card { text-align: center; display: flex; flex-direction: column; align-items: center; gap: 10px; }
-.kicker { display: inline-flex; align-items: center; gap: 8px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.08em; color: var(--primary); font-size: 14px; }
-.big-call { font-weight: 900; font-size: clamp(34px, 8vw, 84px); line-height: 1.02; max-width: 18ch; }
-.big-call.dim { color: var(--ink-soft); font-size: clamp(20px, 4vw, 34px); font-weight: 800; }
-.big-number { display: flex; align-items: center; gap: 16px; }
+.fast-banner { font-weight: 900; font-size: clamp(18px, 2.2vw, 34px); color: var(--c4, #b8860b); background: color-mix(in srgb, var(--c4, #daa520) 16%, var(--surface)); border: var(--bd) solid var(--c4, #daa520); border-radius: 999px; padding: 10px 26px; animation: banner-in 0.3s ease-out; }
+.winner-banner { display: inline-flex; align-items: center; gap: 10px; font-weight: 900; font-size: clamp(20px, 2.6vw, 40px); color: var(--primary); background: color-mix(in srgb, var(--primary) 14%, var(--surface)); border: var(--bd) solid var(--primary); border-radius: 999px; padding: 10px 26px; }
+.call-card { text-align: center; display: flex; flex-direction: column; align-items: center; gap: clamp(10px, 1.4vh, 20px); }
+.kicker { display: inline-flex; align-items: center; gap: 8px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.08em; color: var(--primary); font-size: clamp(14px, 1.2vw, 20px); }
+.big-call { font-weight: 900; font-size: clamp(34px, 7vw, 120px); line-height: 1.02; max-width: 18ch; }
+.big-call.dim { color: var(--ink-soft); font-size: clamp(20px, 3.4vw, 48px); font-weight: 800; }
+.big-number { display: flex; align-items: center; gap: clamp(16px, 2vw, 32px); }
 .stage-ball { animation: reveal-pop 0.4s ease-out; }
-.nickname-call { font-weight: 900; font-size: clamp(20px, 4.4vw, 44px); line-height: 1.1; color: var(--primary); animation: nickname-in 0.35s ease-out; max-width: 22ch; }
+.nickname-call { font-weight: 900; font-size: clamp(22px, 3.8vw, 64px); line-height: 1.1; color: var(--primary); animation: nickname-in 0.35s ease-out; max-width: 22ch; }
 @keyframes nickname-in { from { opacity: 0; transform: translateY(8px) scale(0.94); } to { opacity: 1; transform: none; } }
-.stage-clue { margin-top: 10px; width: clamp(140px, 24vw, 260px); height: clamp(140px, 24vw, 260px); object-fit: cover; border-radius: 16px; border: var(--bd) solid var(--line-soft); box-shadow: 0 8px 28px rgb(0 0 0 / 0.22); animation: nickname-in 0.35s ease-out; }
-.stage-clue-emoji { display: flex; align-items: center; justify-content: center; font-size: clamp(72px, 14vw, 150px); line-height: 1; background: var(--surface); }
-.bn-letter { font-weight: 800; font-size: clamp(20px, 3.5vw, 36px); color: var(--ink-soft); }
+.stage-clue { margin-top: clamp(10px, 1.2vh, 18px); width: clamp(150px, 22vw, 380px); height: clamp(150px, 22vw, 380px); object-fit: cover; border-radius: clamp(16px, 1.6vw, 28px); border: var(--bd) solid var(--line-soft); box-shadow: 0 8px 28px rgb(0 0 0 / 0.22); animation: nickname-in 0.35s ease-out; }
+.stage-clue-emoji { display: flex; align-items: center; justify-content: center; font-size: clamp(72px, 12vw, 220px); line-height: 1; background: var(--surface); }
+.bn-letter { font-weight: 800; font-size: clamp(20px, 2.8vw, 44px); color: var(--ink-soft); }
 .call-card.pop .big-number { animation: reveal-pop 0.4s ease-out; }
-.called-grid { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; align-items: center; max-width: 920px; }
-.called-grid :deep(.ball.latest) { outline: 3px solid var(--primary); outline-offset: 2px; }
-.winners { list-style: none; margin: 0; padding: 10px 0 0; display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; font-weight: 700; }
+.called-grid { display: flex; flex-wrap: wrap; gap: clamp(8px, 0.8vw, 14px); justify-content: center; align-items: center; max-width: 1200px; }
+.called-grid :deep(.ball.latest) { outline: 4px solid var(--primary); outline-offset: 3px; }
+.winners { list-style: none; margin: 0; padding: clamp(10px, 1.2vh, 18px) 0 0; display: flex; gap: clamp(18px, 2vw, 32px); flex-wrap: wrap; justify-content: center; font-weight: 700; font-size: clamp(16px, 1.8vw, 30px); }
 .winners b { color: var(--primary); }
 .ctrls { margin-top: auto; display: flex; gap: 12px; align-items: center; }
 .loading { color: var(--ink-soft); }

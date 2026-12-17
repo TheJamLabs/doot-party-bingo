@@ -54,11 +54,11 @@ const balls = Array.from({ length: 7 }, (_, i) => {
 </template>
 
 <style scoped>
-.tumbler { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.tumbler { display: flex; flex-direction: column; align-items: center; gap: clamp(10px, 1.2vh, 18px); }
 .drum {
   position: relative; display: flex; align-items: flex-end; justify-content: center;
-  gap: 6px; height: 120px; padding: 0 18px;
-  border-radius: 24px; border: 4px solid var(--line);
+  gap: clamp(6px, 0.7vw, 12px); height: clamp(120px, 15vh, 220px); padding: 0 clamp(18px, 2vw, 34px);
+  border-radius: clamp(24px, 2.4vw, 40px); border: clamp(4px, 0.4vw, 7px) solid var(--line);
   background:
     radial-gradient(circle at 50% 120%, color-mix(in srgb, var(--primary) 16%, transparent), transparent 60%),
     var(--surface);
@@ -67,7 +67,7 @@ const balls = Array.from({ length: 7 }, (_, i) => {
 }
 /* Each ball: a small coloured sphere that bounces inside the drum. */
 .tb {
-  --d: 40px;
+  --d: clamp(40px, 4.4vw, 72px);
   position: relative; display: inline-flex; align-items: center; justify-content: center;
   width: var(--d); height: var(--d); border-radius: 50%; margin-bottom: 8px;
   background: radial-gradient(circle at 32% 28%, color-mix(in srgb, var(--shell) 55%, white) 0%, var(--shell) 46%, color-mix(in srgb, var(--shell) 72%, black) 100%);
@@ -77,14 +77,14 @@ const balls = Array.from({ length: 7 }, (_, i) => {
 .tb__patch {
   display: flex; align-items: center; justify-content: center; width: 62%; height: 62%;
   border-radius: 50%; background: radial-gradient(circle at 40% 34%, #fff 0%, #f2f2f0 70%, #e0e0dc 100%);
-  font-weight: 900; font-size: 13px; color: #1c1c1c; font-variant-numeric: tabular-nums;
+  font-weight: 900; font-size: clamp(13px, 1.1vw, 22px); color: #1c1c1c; font-variant-numeric: tabular-nums;
   box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.18);
 }
 .tb__shine {
   position: absolute; top: 12%; left: 18%; width: 30%; height: 22%; border-radius: 50%;
   background: linear-gradient(160deg, rgb(255 255 255 / 0.85), rgb(255 255 255 / 0)); pointer-events: none;
 }
-.t-label { font-weight: 800; text-transform: uppercase; letter-spacing: 0.12em; font-size: 13px; color: var(--ink-soft); }
+.t-label { font-weight: 800; text-transform: uppercase; letter-spacing: 0.12em; font-size: clamp(13px, 1.1vw, 20px); color: var(--ink-soft); }
 @keyframes bounce {
   from { transform: translateY(0) rotate(-8deg); }
   to { transform: translateY(-56px) rotate(10deg); }

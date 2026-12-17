@@ -61,7 +61,7 @@ const col = computed(() => columnNumber(props.number))
 }
 .ball--sm { --d: 34px; }
 .ball--md { --d: 64px; }
-.ball--lg { --d: 120px; }
+.ball--lg { --d: clamp(120px, 11vw, 200px); }
 .ball--chip { --d: 30px; box-shadow:
     inset 0 -1px 3px color-mix(in srgb, var(--shell) 60%, black),
     0 1px 3px rgb(0 0 0 / 0.25); }
