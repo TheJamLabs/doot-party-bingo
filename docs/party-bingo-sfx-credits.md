@@ -48,7 +48,7 @@ as the CC0 Freesound/Kenney sets) before shipping.
 | File | BBC archive ID | Archive title | Used as cue |
 | --- | --- | --- | --- |
 | `drumroll.mp3` | 07011243 | Long drum roll and cymbal crash | draw drumroll |
-| `whistle.mp3` | 07045055 | Guard's whistle | number reveal stab |
+| `reveal.mp3` | 07016117 | Jesus College, Cambridge (chapel bells) | number reveal stab |
 | `bugle.mp3` | 07009138 | Marine Bugle Call, 'Alert' | first bingo fanfare / "trombones" (76) |
 | `cheer.mp3` | 07035071 | 100 men, single cheer | full-house fanfare |
 | `sting.mp3` | 07014151 | High pitched warble & sting | fastest-daub sting |

@@ -19,7 +19,7 @@ export const SFX_BASE = "/party-bingo/sfx/";
 /** Show cue -> clip file. Each is a one-shot; nothing loops or beds. */
 export const CUE_FILES: Record<string, string> = {
   drumroll: "drumroll.mp3", // BBC 07011243 - Long drum roll and cymbal crash
-  reveal: "whistle.mp3", // BBC 07045055 - Guard's whistle (the number reveal stab)
+  reveal: "reveal.mp3", // BBC 07016117 - Jesus College chapel bells (the number reveal stab)
   fanfare: "bugle.mp3", // BBC 07009138 - Marine Bugle Call, 'Alert' (first bingo)
   fullHouseFanfare: "cheer.mp3", // BBC 07035071 - 100 men, single cheer (full house)
   fastSting: "sting.mp3", // BBC 07014151 - High pitched warble & sting (fastest daub)
