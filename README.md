@@ -7,8 +7,8 @@ Every player joins by QR code and gets a **unique 3×9 ticket** (5 numbers + 4 b
 - **Win patterns** (host lobby, default 1 Line + Full House): one complete row, two complete rows, or a full house (all 15 numbers).
 - **Auto-draw**: optional timer-driven draws (2.5s / 5s / 10s intervals), pausable mid-game.
 - **Fastest daub**: per-number client-clock reaction deltas, host-verified and tamper-clamped (<50ms rejected), flashed live on stage and phones, summarized at game end.
-- **Sound**: synthesized Web Audio cues (drumroll, reveal, daub tap, nope, fastest-daub sting, fanfare, full-house fanfare, per-column tones, themed per-number stings) — zero audio assets, gesture-lazy, SSR-guarded. No ambient bed (SFX-only).
-- **Clue pictures**: ~1 in 4 numbers are "clue numbers" with a generated picture (`MediaSlot` = `{number, image}`, published in `/x/setup`); the rest show the plain coloured ball. Ships with 21 built-in pictures under `public/party-bingo/` (served at `/party-bingo/<n>.png`) plus emoji fallbacks; a host-pasted manifest or block content overrides the defaults.
+- **Sound**: **real recorded sound effects** from the [BBC Sound Effects archive](https://sound-effects.bbcrewind.co.uk/) (15 clips, trimmed + EBU R128-normalised, ~600 KB total, served from `public/party-bingo/sfx/`) with the synthesized Web Audio cues kept as an automatic fallback if a clip fails to load or decode. `daubTap` and `columnTone` stay synthesized (they fire too often to justify a file). Gesture-lazy unlock for phone autoplay, SSR-guarded. No ambient bed (SFX-only). Licence + per-clip credits: `docs/party-bingo-sfx-credits.md`.
+- **Clue pictures**: ~1 in 4 numbers are "clue numbers" with a **real photograph** (Wikimedia Commons, free licences — CC0 / PD / CC BY / CC BY-SA; per-image credits in `docs/party-bingo-sfx-credits.md`). `MediaSlot` = `{number, image, fallback?, ...metadata}`, published in `/x/setup`. Rendering order: real photo (`<n>.jpg`, 640px) → generated FLUX sticker PNG (`<n>.png`, `MediaSlot.fallback`) → emoji glyph. The generated PNGs ship under `public/party-bingo/` as the in-game fallback; a host-pasted manifest or block content overrides the defaults.
 - **Coloured balls**: shared `BingoBall` component — 3D ball tinted by the number's column band, white number patch, `sm`/`md`/`lg`/chip sizes — used on the host stage, the phone hero and the recent-calls strips alike.
 
 ## Layout
@@ -23,12 +23,16 @@ src/games/party-bingo/
   NumberTumbler.vue slot-machine reel for the rolling phase (reduced-motion fallback)
   GameResults.vue   results page (platform runtime slides, trimmed to this game)
   runtime-slides.ts pure slide derivation for GameResults
-  audio.ts          synthesized Web Audio engine (lazy, client-only, SFX-only)
-  clues.ts          DEFAULT_CLUES (21 built-in clue pictures) + CLUE_EMOJI fallbacks
+  audio.ts          Web Audio engine: plays the real BBC SFX clips, synthesized fallback
+  sfx-files.ts      cue kind → mp3 mapping + resolver (SFX_BASE = /party-bingo/sfx/)
+  sfx-files.test.ts vitest suite for the sfx mapping
+  clues.ts          DEFAULT_CLUES (21 real photo slots w/ PNG fallback) + CLUE_EMOJI
   clues.test.ts     vitest suite for the clue manifest
   logic.ts          PURE, unit-tested rules: card deal, patterns, daub/claim verification, ranking
   logic.test.ts     vitest suite for logic.ts
-public/party-bingo/ 21 clue PNGs + MEDIA-MANIFEST.json (serve at /party-bingo/)
+public/party-bingo/ 21 clue JPGs (real photos) + 21 fallback PNGs + MEDIA-MANIFEST.json
+                    + sfx/ (15 BBC SFX mp3s) — served at /party-bingo/
+docs/party-bingo-sfx-credits.md  BBC RemArc + Wikimedia per-image credit tables
 src/runtime/derive.ts  self-contained copy of the platform's seededShuffle (byte-identical)
 ```
 
@@ -74,7 +78,7 @@ URL-registered **external plugins** are specified in the platform PRD (§9) but 
 npm install   # dev deps only (vitest, vue, typescript) — the plugin's @doot-games/* imports
               # are resolved by the host monorepo at runtime; the pure logic under test
               # (logic.ts) has no @doot-games imports, so tests run standalone.
-npm test      # vitest run — 41 tests over card deal, patterns, verification, ranking, media
+npm test      # vitest run — 69 tests over card deal, patterns, verification, ranking, media, sfx mapping
 ```
 
 ## Design notes
