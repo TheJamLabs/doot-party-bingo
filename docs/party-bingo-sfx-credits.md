@@ -51,7 +51,7 @@ as the CC0 Freesound/Kenney sets) before shipping.
 | `reveal.mp3` | 07016117 | Jesus College, Cambridge (chapel bells) | number reveal stab |
 | `bugle.mp3` | 07009138 | Marine Bugle Call, 'Alert' | first bingo fanfare / "trombones" (76) |
 | `cheer.mp3` | 07035071 | 100 men, single cheer | full-house fanfare |
-| `sting.mp3` | 07014151 | High pitched warble & sting | fastest-daub sting |
+| `fast.mp3` | 07008192 | Motor car (zoom-past) | fastest-daub sting |
 | `buzz.mp3` | 07043324 | Electronic machine buzz | wrong-daub "nope" |
 | `quack.mp3` | 07042207 | Duck (Comedy Spot Effect) | "one/two little ducks" (2, 22, 25, 27) |
 | `kettle.mp3` | 07067043 | Whistling kettle | "cup of tea" (3, 83) |

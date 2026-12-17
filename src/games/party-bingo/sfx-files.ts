@@ -22,7 +22,7 @@ export const CUE_FILES: Record<string, string> = {
   reveal: "reveal.mp3", // BBC 07016117 - Jesus College chapel bells (the number reveal stab)
   fanfare: "bugle.mp3", // BBC 07009138 - Marine Bugle Call, 'Alert' (first bingo)
   fullHouseFanfare: "cheer.mp3", // BBC 07035071 - 100 men, single cheer (full house)
-  fastSting: "sting.mp3", // BBC 07014151 - High pitched warble & sting (fastest daub)
+  fastSting: "fast.mp3", // BBC 07008192 - Motor car (fastest daub zoom-past)
   nope: "buzz.mp3", // BBC 07043324 - Electronic machine buzz (wrong daub)
 };
 
