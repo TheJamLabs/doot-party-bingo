@@ -262,6 +262,9 @@ function revealNext() {
   }
   if (!rolling.value || allCalled.value || !order.value.length) return;
   rolling.value = false;
+  // Cut the drumroll the instant the reveal fires (the raw clip is ~8s, the
+  // roll ~1.8s): the reveal stab must land on silence, not over a tail.
+  audio.sfx.stopDrumroll();
   calledCount.value++;
   draws.value = [...called.value];
   publishDraws("called");

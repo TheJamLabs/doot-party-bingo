@@ -16,8 +16,13 @@
 import { cueFileUrl, nicknameFileUrl } from "./sfx-files";
 
 export interface PartyBingoSfx {
-  /** Filtered-noise drumroll with rising amplitude, `ms` long. */
+  /** Drumroll for the rolling phase: plays the real clip trimmed to `ms` with a
+   *  short fade-out, and `stopDrumroll()` cuts it the instant the reveal fires
+   *  (so the reveal stab lands on silence, not over a tail). */
   drumroll(ms?: number): void;
+  /** Cut a playing drumroll immediately (short fade to avoid a click). No-op
+   *  when nothing is rolling. */
+  stopDrumroll(): void;
   /** Bright reveal stab + noise splash when a number is called. */
   reveal(): void;
   /** Short sine thunk when a player daubs a cell. */
@@ -63,6 +68,7 @@ export function canPlayPartyBingoAudio(): boolean {
 
 const NOOP_SFX: PartyBingoSfx = {
   drumroll() {},
+  stopDrumroll() {},
   reveal() {},
   daubTap() {},
   nope() {},
@@ -96,6 +102,9 @@ export function createPartyBingoAudio(): PartyBingoAudio {
   let sfxBus: GainNode | null = null;
   /** The currently playing per-number music bed, if any (for stopMusic). */
   let musicSource: AudioBufferSourceNode | null = null;
+  /** The playing drumroll source + its fade gain, if any (for stopDrumroll). */
+  let drumSource: AudioBufferSourceNode | null = null;
+  let drumGain: GainNode | null = null;
   let muted = false;
   /** Decoded BBC clip buffers, keyed by URL (lazy, fetched on first play). */
   const clipCache = new Map<string, AudioBuffer>();
@@ -146,6 +155,38 @@ export function createPartyBingoAudio(): PartyBingoAudio {
       src.connect(g);
       g.connect(sfxBus as GainNode);
       src.start();
+    } catch {
+      /* silent */
+    }
+  }
+
+  /** Play the drumroll clip trimmed to `ms`, with a short fade-out at the end.
+   *  Tracks the source so `stopDrumroll()` can cut it the instant the reveal
+   *  fires (the raw BBC clip is ~8s; the roll is ~1.8s). */
+  function playDrumroll(buf: AudioBuffer, ms: number): void {
+    const c = ensure();
+    if (!c) return;
+    try {
+      const sec = Math.max(0.05, ms / 1000);
+      const src = c.createBufferSource();
+      src.buffer = buf;
+      const g = c.createGain();
+      g.gain.value = 0.85;
+      // Fade out over the last 120ms so a natural end doesn't click.
+      const at = c.currentTime;
+      g.gain.setValueAtTime(0.85, at + Math.max(0, sec - 0.12));
+      g.gain.exponentialRampToValueAtTime(0.0001, at + sec);
+      src.connect(g);
+      g.connect(sfxBus as GainNode);
+      drumSource = src;
+      drumGain = g;
+      src.onended = () => {
+        if (drumSource === src) {
+          drumSource = null;
+          drumGain = null;
+        }
+      };
+      src.start(at, 0, sec);
     } catch {
       /* silent */
     }
@@ -206,12 +247,37 @@ export function createPartyBingoAudio(): PartyBingoAudio {
       const url = cueFileUrl("drumroll");
       if (url) {
         void loadClip(url).then((buf) => {
-          if (buf) playBuffer(buf, 0.85);
+          if (buf) playDrumroll(buf, ms);
           else synthDrumroll(ms);
         });
         return;
       }
       synthDrumroll(ms);
+    },
+
+    stopDrumroll() {
+      try {
+        if (drumSource) {
+          const c = ensure();
+          if (c && drumGain) {
+            // Short fade so the cut doesn't click; the reveal fires right after.
+            const at = c.currentTime;
+            drumGain.gain.cancelScheduledValues(at);
+            drumGain.gain.setValueAtTime(drumGain.gain.value, at);
+            drumGain.gain.exponentialRampToValueAtTime(0.0001, at + 0.06);
+          }
+          drumSource.onended = null;
+          try {
+            drumSource.stop();
+          } catch {
+            /* already stopped */
+          }
+          drumSource = null;
+          drumGain = null;
+        }
+      } catch {
+        /* silent */
+      }
     },
 
     reveal() {
@@ -629,6 +695,16 @@ export function createPartyBingoAudio(): PartyBingoAudio {
             /* already stopped */
           }
           musicSource = null;
+        }
+        if (drumSource) {
+          drumSource.onended = null;
+          try {
+            drumSource.stop();
+          } catch {
+            /* already stopped */
+          }
+          drumSource = null;
+          drumGain = null;
         }
       } catch {
         /* silent */
