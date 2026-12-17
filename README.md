@@ -7,22 +7,28 @@ Every player joins by QR code and gets a **unique 3×9 ticket** (5 numbers + 4 b
 - **Win patterns** (host lobby, default 1 Line + Full House): one complete row, two complete rows, or a full house (all 15 numbers).
 - **Auto-draw**: optional timer-driven draws (2.5s / 5s / 10s intervals), pausable mid-game.
 - **Fastest daub**: per-number client-clock reaction deltas, host-verified and tamper-clamped (<50ms rejected), flashed live on stage and phones, summarized at game end.
-- **Sound**: 9 synthesized Web Audio cues (drumroll, reveal, daub tap, nope, fastest-daub sting, fanfare, full-house fanfare, per-column tones, ambient bed) — zero assets, gesture-lazy, SSR-guarded. A per-number `MediaSlot` manifest (`{number, sfx?, videoUrl?, musicUrl?}`) is published in `/x/setup` and ready for real media later (v1 ships `media: []`).
+- **Sound**: synthesized Web Audio cues (drumroll, reveal, daub tap, nope, fastest-daub sting, fanfare, full-house fanfare, per-column tones, themed per-number stings) — zero audio assets, gesture-lazy, SSR-guarded. No ambient bed (SFX-only).
+- **Clue pictures**: ~1 in 4 numbers are "clue numbers" with a generated picture (`MediaSlot` = `{number, image}`, published in `/x/setup`); the rest show the plain coloured ball. Ships with 21 built-in pictures under `public/party-bingo/` (served at `/party-bingo/<n>.png`) plus emoji fallbacks; a host-pasted manifest or block content overrides the defaults.
+- **Coloured balls**: shared `BingoBall` component — 3D ball tinted by the number's column band, white number patch, `sm`/`md`/`lg`/chip sizes — used on the host stage, the phone hero and the recent-calls strips alike.
 
 ## Layout
 
 ```
 src/games/party-bingo/
   index.ts          defineGame(...) plugin entry (manifest, blocks, custom Host/Player components)
-  block.ts          the parked `partybingo` round (content schema: size + media manifest)
+  block.ts          the parked `partybingo` round (content schema: media manifest, defaults to built-in clues)
   Host.vue          big-screen caller: lobby, two-step draw, daub verification, results
   Player.vue        phone surface: manual daub, claim button, fastest-daub ticker
+  BingoBall.vue     shared coloured 3D ball (column-band hue, sm/md/lg/chip sizes)
   NumberTumbler.vue slot-machine reel for the rolling phase (reduced-motion fallback)
   GameResults.vue   results page (platform runtime slides, trimmed to this game)
   runtime-slides.ts pure slide derivation for GameResults
-  audio.ts          synthesized Web Audio engine (lazy, client-only)
+  audio.ts          synthesized Web Audio engine (lazy, client-only, SFX-only)
+  clues.ts          DEFAULT_CLUES (21 built-in clue pictures) + CLUE_EMOJI fallbacks
+  clues.test.ts     vitest suite for the clue manifest
   logic.ts          PURE, unit-tested rules: card deal, patterns, daub/claim verification, ranking
   logic.test.ts     vitest suite for logic.ts
+public/party-bingo/ 21 clue PNGs + MEDIA-MANIFEST.json (serve at /party-bingo/)
 src/runtime/derive.ts  self-contained copy of the platform's seededShuffle (byte-identical)
 ```
 

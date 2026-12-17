@@ -19,16 +19,15 @@
  */
 import { type ResultsFragment, defineBlock, z } from '@doot-games/sdk'
 import { type PropType, defineComponent, h } from 'vue'
+import { DEFAULT_CLUES } from './clues'
 
 const mediaSlotSchema = z.object({
   number: z.string().describe("The number this slot is for, '1'..'90'."),
-  sfx: z.string().optional().describe('URL: replaces the synthesized reveal SFX for this number.'),
-  videoUrl: z.string().optional().describe('URL: clip played on the host stage beside the number.'),
-  musicUrl: z.string().optional().describe('URL: bed played during this number\u2019s draw.'),
+  image: z.string().describe('URL/path of the generated clue picture shown on this number\u2019s reveal.'),
 })
 
 export const partyBingoContentSchema = z.object({
-  media: z.array(mediaSlotSchema).default([]).describe('Per-number media manifest (URLs only); empty = all synthesized.'),
+  media: z.array(mediaSlotSchema).default([]).describe('Per-number clue manifest (images only); a number with an entry is a clue number, the rest are straight. Empty = all straight.'),
 })
 export type PartyBingoContent = z.infer<typeof partyBingoContentSchema>
 
@@ -92,7 +91,9 @@ export const partyBingoBlock = defineBlock<PartyBingoContent, PartyBingoInput>({
   kind: 'partybingo',
   name: 'Party Bingo',
   contentSchema: partyBingoContentSchema,
-  defaultContent: () => ({ media: [] }),
+  // Seed the built-in clue pictures (~1 in 4 numbers) so a fresh block already
+  // shows clue reveals; hosts can still paste their own manifest to override.
+  defaultContent: () => ({ media: DEFAULT_CLUES }),
   defaultTimer: null,
   timerOf: () => null,
   emptyInput: () => ({}),

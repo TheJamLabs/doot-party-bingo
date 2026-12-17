@@ -27,9 +27,11 @@ import type { GameComposition, GamePlugin, StandardResults } from "@doot-games/s
 import { ConfettiBurst, DButton, Icon, RoomTicket, RosterChips } from "@doot-games/ui";
 import { type Ref, computed, inject, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import type { PartyBingoContent } from "./block";
+import BingoBall from "./BingoBall.vue";
 import GameResults from "./GameResults.vue";
 import NumberTumbler from "./NumberTumbler.vue";
 import { createPartyBingoAudio } from "./audio";
+import { CLUE_EMOJI, DEFAULT_CLUES } from "./clues";
 import {
   DEFAULT_WIN_PATTERNS,
   type DaubEvent,
@@ -83,14 +85,17 @@ const autoDraw = ref(false);
 const drawInterval = ref(5000);
 const soundOn = ref(true);
 
-// Per-number media manifest, host-editable: "number=URL" lines parsed into
-// MediaSlot[] at start. Empty = everything synthesized (the v1 default).
+// Per-number clue manifest, host-editable: "number=imageURL" lines parsed into
+// MediaSlot[] at start. A number with an entry is a CLUE number (its picture shows
+// on the reveal); the rest are straight numbers. Empty = every number straight.
 const mediaText = ref("");
 const mediaError = ref("");
 /** The manifest this game actually runs with (pasted lines win over block content). */
 const setupMedia = ref<MediaSlot[]>([]);
-/** Real-media video clip for the number now showing (host stage), if any. */
-const stageVideo = ref<string | null>(null);
+/** The clue picture for the number now showing (host stage), if it's a clue number. */
+const stageClue = ref<string | null>(null);
+/** Set when the clue picture fails to load; we then show the emoji fallback. */
+const stageClueFailed = ref(false);
 function parseMedia(text: string): MediaSlot[] {
   const slots: MediaSlot[] = [];
   const bad: string[] = [];
@@ -112,7 +117,7 @@ function parseMedia(text: string): MediaSlot[] {
       bad.push(line);
       continue;
     }
-    slots.push({ number, sfx: url });
+    slots.push({ number, image: url });
   }
   mediaError.value = bad.length ? `Skipped ${bad.length} bad line(s): ${bad.slice(0, 3).join(", ")}` : "";
   return slots;
@@ -154,6 +159,8 @@ const called = computed(() => order.value.slice(0, calledCount.value));
 const drawnSet = computed(() => new Set(draws.value));
 const lastDraw = computed(() => (draws.value.length ? draws.value[draws.value.length - 1] : null));
 const lastDrawCol = computed(() => (lastDraw.value ? columnNumber(lastDraw.value) : null));
+/** Emoji fallback for the current clue number (Twemoji-style glyph). */
+const stageClueEmoji = computed(() => (lastDraw.value ? CLUE_EMOJI[lastDraw.value] ?? "" : ""));
 /** The traditional British bingo call for the number now showing ('' if none). */
 const lastNickname = computed(() => (lastDraw.value ? nicknameFor(lastDraw.value) : ""));
 const allCalled = computed(() => calledCount.value >= order.value.length && order.value.length > 0);
@@ -163,7 +170,10 @@ const fastestTonight = computed(() => fastestDaub(daubEvents.value));
 
 function publishSetup() {
   const pasted = parseMedia(mediaText.value);
-  setupMedia.value = pasted.length ? pasted : ((content.value?.media ?? []) as MediaSlot[]);
+  // Host-pasted manifest wins; else the block content's manifest; else the built-in
+  // default clue pictures (~1 in 4 numbers). Straight numbers are simply absent.
+  const blockMedia = (content.value?.media ?? []) as MediaSlot[];
+  setupMedia.value = pasted.length ? pasted : blockMedia.length ? blockMedia : DEFAULT_CLUES;
   room.publishExtra("setup", {
     pool: pool.value,
     autoDraw: autoDraw.value,
@@ -247,21 +257,15 @@ function revealNext() {
   audio.sfx.reveal();
   const col = lastDrawCol.value;
   if (col) audio.sfx.columnTone(col);
-  // The number's British bingo call: iconic cue when it has one, a real clip
-  // from the media manifest when the host attached one (overrides synthesis).
+  // The number's British bingo call: the iconic synthesized cue for it. Clue
+  // numbers add a picture on the stage (stageClue); straight numbers show none.
   const n = lastDraw.value;
   if (n) {
+    const cue = nicknameSfxFor(n);
+    if (cue) audio.sfx.nicknameCue(cue);
     const slot = mediaFor(setupMedia.value, n);
-    if (slot?.sfx) void audio.sfx.playUrl(slot.sfx);
-    else {
-      const cue = nicknameSfxFor(n);
-      if (cue) audio.sfx.nicknameCue(cue);
-    }
-    // Real media extras: a video clip plays on the stage, a music bed loops
-    // under the number until the next draw (or stopMusic on teardown).
-    stageVideo.value = slot?.videoUrl ?? null;
-    if (slot?.musicUrl) void audio.sfx.playUrl(slot.musicUrl);
-    else audio.sfx.stopMusic();
+    stageClue.value = slot?.image ?? null;
+    stageClueFailed.value = false;
   }
   scheduleAuto();
 }
@@ -564,14 +568,14 @@ onBeforeUnmount(() => {
       </div>
 
       <div class="pick">
-        <span class="kicker">Per-number media (optional)</span>
-        <p class="note">Paste a clip URL per number to override the synthesized call sound. Format: <code>number=URL</code>, one per line (e.g. <code>22=https://.../quack.mp3</code>). Leave empty and every number uses the built-in British bingo call + synthesized sound.</p>
+        <span class="kicker">Clue pictures (optional)</span>
+        <p class="note">Roughly 1 in 3-4 numbers are "clue numbers" that show a generated picture on the reveal; the rest are straight numbers. Paste a picture URL per clue number. Format: <code>number=imageURL</code>, one per line (e.g. <code>22=https://.../ducks.png</code>). Leave empty and every number is straight (ball + British bingo call only).</p>
         <textarea
           v-model="mediaText"
           class="media-input"
           rows="3"
-          aria-label="Per-number media URLs, one number=URL per line"
-          placeholder="22=https://example.com/quack.mp3&#10;53=https://example.com/herbie.mp3"
+          aria-label="Per-number clue picture URLs, one number=imageURL per line"
+          placeholder="22=https://example.com/ducks.png&#10;53=https://example.com/herbie.png"
         />
         <p v-if="mediaError" class="note err" role="alert">{{ mediaError }}</p>
       </div>
@@ -621,21 +625,22 @@ onBeforeUnmount(() => {
       <NumberTumbler v-if="rolling" :spinning="rolling" />
       <template v-else-if="lastDraw">
         <div class="big-number">
-          <span class="bn-letter">col {{ lastDrawCol }}</span>
-          <span class="bn-digit">{{ lastDraw }}</span>
+          <BingoBall :number="lastDraw" size="lg" class="stage-ball" />
+          <span v-if="lastDrawCol" class="bn-letter">col {{ lastDrawCol }}</span>
         </div>
         <div v-if="lastNickname" class="nickname-call" role="status" aria-live="polite">
           &ldquo;{{ lastNickname }}&rdquo;
         </div>
-        <video
-          v-if="stageVideo"
-          class="stage-video"
-          :src="stageVideo"
-          autoplay
-          muted
-          playsinline
-          aria-label="Clip for the called number"
+        <img
+          v-if="stageClue && !stageClueFailed"
+          class="stage-clue"
+          :src="stageClue"
+          :alt="`Clue for ${lastDraw}`"
+          @error="stageClueFailed = true"
         />
+        <div v-else-if="stageClue && stageClueFailed && stageClueEmoji" class="stage-clue stage-clue-emoji" role="img" :aria-label="`Clue for ${lastDraw}`">
+          {{ stageClueEmoji }}
+        </div>
       </template>
       <h1 v-else class="big-call dim">Tap "Roll the first number" to begin</h1>
     </div>
@@ -643,12 +648,14 @@ onBeforeUnmount(() => {
     <!-- Only show the history once a second number is drawn: with one draw the chip
          would just duplicate the big "Now calling" headline above it. -->
     <div v-if="draws.length > 1" class="called-grid" aria-label="Numbers drawn so far">
-      <span
+      <BingoBall
         v-for="(c, i) in draws"
         :key="c + i"
-        class="called-chip"
+        :number="c"
+        size="sm"
+        chip
         :class="{ latest: i === draws.length - 1 }"
-      >{{ c }}</span>
+      />
     </div>
 
     <ol v-if="winners.length" class="winners">
@@ -699,16 +706,16 @@ onBeforeUnmount(() => {
 .kicker { display: inline-flex; align-items: center; gap: 8px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.08em; color: var(--primary); font-size: 14px; }
 .big-call { font-weight: 900; font-size: clamp(34px, 8vw, 84px); line-height: 1.02; max-width: 18ch; }
 .big-call.dim { color: var(--ink-soft); font-size: clamp(20px, 4vw, 34px); font-weight: 800; }
-.big-number { display: flex; align-items: baseline; gap: 14px; }
+.big-number { display: flex; align-items: center; gap: 16px; }
+.stage-ball { animation: reveal-pop 0.4s ease-out; }
 .nickname-call { font-weight: 900; font-size: clamp(20px, 4.4vw, 44px); line-height: 1.1; color: var(--primary); animation: nickname-in 0.35s ease-out; max-width: 22ch; }
 @keyframes nickname-in { from { opacity: 0; transform: translateY(8px) scale(0.94); } to { opacity: 1; transform: none; } }
-.stage-video { margin-top: 10px; max-width: min(420px, 80%); max-height: 30vh; border-radius: 12px; border: var(--bd) solid var(--line-soft); background: #000; }
+.stage-clue { margin-top: 10px; width: clamp(140px, 24vw, 260px); height: clamp(140px, 24vw, 260px); object-fit: cover; border-radius: 16px; border: var(--bd) solid var(--line-soft); box-shadow: 0 8px 28px rgb(0 0 0 / 0.22); animation: nickname-in 0.35s ease-out; }
+.stage-clue-emoji { display: flex; align-items: center; justify-content: center; font-size: clamp(72px, 14vw, 150px); line-height: 1; background: var(--surface); }
 .bn-letter { font-weight: 800; font-size: clamp(20px, 3.5vw, 36px); color: var(--ink-soft); }
-.bn-digit { font-weight: 900; font-size: clamp(48px, 10vw, 110px); line-height: 1; font-variant-numeric: tabular-nums; }
 .call-card.pop .big-number { animation: reveal-pop 0.4s ease-out; }
-.called-grid { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; max-width: 920px; }
-.called-chip { padding: 6px 12px; border-radius: 999px; font-weight: 700; font-size: 14px; background: var(--surface); border: var(--bd) solid var(--line-soft); color: var(--ink-soft); }
-.called-chip.latest { background: var(--primary); color: var(--primary-ink); border-color: var(--line); }
+.called-grid { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; align-items: center; max-width: 920px; }
+.called-grid :deep(.ball.latest) { outline: 3px solid var(--primary); outline-offset: 2px; }
 .winners { list-style: none; margin: 0; padding: 10px 0 0; display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; font-weight: 700; }
 .winners b { color: var(--primary); }
 .ctrls { margin-top: auto; display: flex; gap: 12px; align-items: center; }
